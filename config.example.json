@@ -1,0 +1,7 @@
+{
+  "client_id": "填入你的AppKey",
+  "client_secret": "填入你的SecretKey",
+  "redirect_uri": "http://127.0.0.1:18080/callback",
+  "remote_path": "/apps/你的应用名",
+  "download_dir": "/home/pi/mybackup/baidu-netdisk-downloads"
+}

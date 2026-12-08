@@ -1,0 +1,18 @@
+# 私密配置和本地凭据
+config.json
+config.*.json
+!config.example.json
+.env
+.env.*
+.lock
+
+# 下载内容、媒体和运行产物
+影片/
+baidu-netdisk-downloads/
+*.part
+*.log
+
+# Python 本地环境
+__pycache__/
+*.py[cod]
+.venv/
