@@ -443,6 +443,70 @@ def possible_download_error(body, content_type):
         payload_error(payload)
 
 
+try:
+    from tqdm import tqdm as _tqdm
+except ImportError:
+    _tqdm = None
+
+
+def format_size(value):
+    value = float(value)
+    for unit in ("B", "KB", "MB", "GB", "TB"):
+        if value < 1024 or unit == "TB":
+            if unit == "B":
+                return "{} {}".format(int(value), unit)
+            return "{:.1f} {}".format(value, unit)
+        value /= 1024
+
+
+class ProgressBar:
+    BAR_FORMAT = (
+        "{desc} |{bar:30}| {percentage:6.2f}% {n_fmt}/{total_fmt} "
+        "{rate_fmt} 剩余 {remaining}"
+    )
+
+    def __init__(self, label, total, offset=0):
+        self.label = label
+        self.total = max(total, 1)
+        self.current = min(offset, self.total)
+        self.tty = sys.stderr.isatty()
+        self.next_milestone = 0.0
+        if _tqdm is not None and self.tty:
+            self.bar = _tqdm(
+                total=self.total,
+                initial=self.current,
+                unit="B",
+                unit_scale=True,
+                unit_divisor=1024,
+                desc=self.label,
+                dynamic_ncols=True,
+                mininterval=0.2,
+                file=sys.stderr,
+                bar_format=self.BAR_FORMAT,
+            )
+        else:
+            self.bar = None
+
+    def update(self, amount):
+        amount = min(amount, self.total - self.current)
+        self.current += amount
+        if self.bar is not None:
+            self.bar.update(amount)
+            return
+        if not self.tty:
+            fraction = self.current / self.total
+            if fraction >= self.next_milestone:
+                print("    {} {}%（{}/{}）".format(
+                    self.label, int(fraction * 100),
+                    format_size(self.current), format_size(self.total)), flush=True)
+                while self.next_milestone <= fraction and self.next_milestone < 1.0:
+                    self.next_milestone += 0.1
+
+    def finish(self):
+        if self.bar is not None:
+            self.bar.close()
+
+
 def fetch_file(dlink, destination, expected_size, attempts=3):
     partial = destination.with_name(destination.name + ".part")
     for attempt in range(attempts):
@@ -463,13 +527,18 @@ def fetch_file(dlink, destination, expected_size, attempts=3):
                 first = response.read(1024 * 1024)
                 possible_download_error(first, response.headers.get("Content-Type", ""))
                 mode = "ab" if offset and status == 206 else "wb"
+                base = offset if mode == "ab" else 0
+                progress = ProgressBar(destination.name, expected_size, base)
                 with partial.open(mode) as handle:
                     handle.write(first)
+                    progress.update(len(first))
                     while True:
                         chunk = response.read(1024 * 1024)
                         if not chunk:
                             break
                         handle.write(chunk)
+                        progress.update(len(chunk))
+                progress.finish()
         except urllib.error.HTTPError as error:
             if error.code == 416 and offset == expected_size:
                 os.replace(partial, destination)
